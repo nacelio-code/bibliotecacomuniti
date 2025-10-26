@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>BookShare — Biblioteca Comunitária</title>
+<style>
+  :root{--bg:linear-gradient(135deg,#fef3c7,#ffd7a6);--card:#fff;--accent:#ff7a59}
+  *{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,Arial;background:var(--bg);color:#222}
+  header{background:var(--accent);color:#fff;padding:18px;text-align:center}
+  main{max-width:1000px;margin:20px auto;padding:16px}
+  .top{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  input,select,button,textarea{padding:10px;border-radius:8px;border:1px solid #ddd;font-size:16px}
+  .card{background:var(--card);padding:16px;border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.08)}
+  .list{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:12px}
+  .book{padding:12px;border-radius:10px;background:#fff3f1;border:1px solid rgba(0,0,0,.04)}
+  .book h4{margin:0 0 6px 0} .book p{margin:0 0 8px 0;font-size:14px}
+  .controls{display:flex;gap:8px;flex-wrap:wrap}
+  .chip{background:#fff;padding:6px 10px;border-radius:999px;border:1px solid #eee;font-size:14px}
+  footer{text-align:center;margin:18px 0;color:#555}
+  @media (max-width:520px){.top{flex-direction:column;align-items:stretch}}
+</style>
+</head>
+<body>
+<header><h1>📚 BookShare — Biblioteca Comunitária</h1></header>
+<main>
+  <div class="card top">
+    <div style="flex:1">
+      <input id="search" placeholder="Pesquisar título, autor ou tag..." style="width:100%" />
+    </div>
+    <div>
+      <select id="filter">
+        <option value="">Todas as categorias</option>
+        <option>Ficção</option><option>Infantil</option><option>Autoajuda</option><option>Técnico</option>
+      </select>
+    </div>
+    <div>
+      <button id="openForm">➕ Adicionar livro</button>
+    </div>
+  </div>
+
+  <div id="formCard" class="card" style="margin-top:12px;display:none">
+    <h3>Adicionar / Compartilhar Livro</h3>
+    <input id="title" placeholder="Título" style="width:100%;margin-bottom:8px"/>
+    <input id="author" placeholder="Autor" style="width:100%;margin-bottom:8px"/>
+    <input id="tags" placeholder="Tags (separate por vírgula)" style="width:100%;margin-bottom:8px"/>
+    <select id="category" style="width:100%;margin-bottom:8px">
+      <option>Ficção</option><option>Infantil</option><option>Autoajuda</option><option>Técnico</option>
+    </select>
+    <div style="display:flex;gap:8px">
+      <button id="save">Salvar</button>
+      <button id="cancel">Cancelar</button>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:12px">
+    <h3>Livros Disponíveis</h3>
+    <div class="controls" id="tagChips"></div>
+    <div id="books" class="list" aria-live="polite"></div>
+  </div>
+  <footer>Feito para condomínios, escolas e centros comunitários — simples e offline (usa localStorage)</footer>
+</main>
+
+<script>
+  // Dados iniciais de exemplo
+  const sample = [
+    {id:1,title:"Aventuras no Bosque",author:"M. Silva",category:"Infantil",tags:["infantil","aventura"]},
+    {id:2,title:"Gestão Comunitária",author:"L. Costa",category:"Técnico",tags:["comunidade","gestão"]},
+    {id:3,title:"Mindset Positivo",author:"A. Souza",category:"Autoajuda",tags:["autoajuda","motivação"]}
+  ];
+  const storageKey = "bookshare_books_v1";
+  function load(){ return JSON.parse(localStorage.getItem(storageKey) || "null") || sample.slice(); }
+  function saveAll(arr){ localStorage.setItem(storageKey, JSON.stringify(arr)); }
+  let books = load();
+
+  const booksEl = document.getElementById("books");
+  const tagChips = document.getElementById("tagChips");
+  function render(list){
+    booksEl.innerHTML = "";
+    if(!list.length) booksEl.innerHTML = "<p style='grid-column:1/-1;color:#666'>Nenhum livro encontrado.</p>";
+    list.forEach(b=>{
+      const div = document.createElement("div"); div.className="book";
+      div.innerHTML = `<h4>${b.title}</h4><p><strong>Autor:</strong> ${b.author}</p><p><strong>Categoria:</strong> ${b.category}</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">${(b.tags||[]).map(t=>`<span class="chip">${t}</span>`).join("")}</div>
+        <div style="margin-top:8px"><button data-id="${b.id}" class="borrow">Solicitar Empréstimo</button> <button data-id="${b.id}" class="remove">Remover</button></div>`;
+      booksEl.appendChild(div);
+    });
+  }
+
+  function allTags(list){
+    const s = new Set(); list.forEach(b => (b.tags||[]).forEach(t=>s.add(t)));
+    return [...s];
+  }
+
+  function renderTags(){
+    tagChips.innerHTML="";
+    allTags(books).forEach(t=>{
+      const btn = document.createElement("button"); btn.className="chip"; btn.textContent=t;
+      btn.onclick = ()=>{ document.getElementById("search").value = t; applyFilter(); }
+      tagChips.appendChild(btn);
+    });
+  }
+
+  function applyFilter(){
+    const q = document.getElementById("search").value.toLowerCase();
+    const cat = document.getElementById("filter").value;
+    const filtered = books.filter(b=>{
+      const inCat = !cat || b.category===cat;
+      const inQ = !q || (b.title+b.author+(b.tags||[]).join(" ")).toLowerCase().includes(q);
+      return inCat && inQ;
+    });
+    render(filtered);
+  }
+
+  // Form actions
+  document.getElementById("openForm").onclick = ()=> document.getElementById("formCard").style.display="block";
+  document.getElementById("cancel").onclick = ()=> {
+    document.getElementById("formCard").style.display="none";
+    ["title","author","tags"].forEach(id=>document.getElementById(id).value="");
+  };
+
+  document.getElementById("save").onclick = ()=>{
+    const title = document.getElementById("title").value.trim();
+    const author = document.getElementById("author").value.trim();
+    const tags = document.getElementById("tags").value.split(",").map(s=>s.trim()).filter(Boolean);
+    const category = document.getElementById("category").value;
+    if(!title||!author){ alert("Preencha título e autor."); return; }
+    const id = Date.now();
+    books.unshift({id,title,author,category,tags});
+    saveAll(books); renderTags(); applyFilter();
+    document.getElementById("cancel").click();
+  };
+
+  document.getElementById("filter").onchange = applyFilter;
+  document.getElementById("search").oninput = applyFilter;
+  booksEl.addEventListener("click", e=>{
+    if(e.target.matches(".remove")){
+      const id = +e.target.dataset.id;
+      books = books.filter(b=>b.id!==id); saveAll(books); renderTags(); applyFilter();
+    } else if(e.target.matches(".borrow")){
+      const id = +e.target.dataset.id;
+      const book = books.find(b=>b.id===id);
+      alert(`Pedido de empréstimo enviado para "${book.title}". Combine com o doador via comunidade.`);
+    }
+  });
+
+  // Inicial
+  renderTags(); applyFilter();
+</script>
+</body>
+</html>
